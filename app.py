@@ -70,9 +70,9 @@ if st.button("← Meklēt citu instrumentu"):
     st.rerun()
 
 st.title(item.symbol)
-st.markdown(f"**{item.name}**")
-kind = {"ETF": "ETF", "EQUITY": "Akcija"}.get(item.kind)
-st.caption(" · ".join(part for part in (kind, item.exchange, item.currency) if part))
+st.markdown(f"**{item.display_name}**")
+kind = {"ETF": "ETF", "EQUITY": "Akcija"}.get(item.kind, "Tips neapstiprināts")
+st.caption(" · ".join((kind, item.exchange, item.currency or "Valūta neapstiprināta")))
 if DEMO:
     source = "Sintētiski dati — nav tirgus cenas" if item.demo else None
 elif item.yahoo_symbol and item.currency:
@@ -149,13 +149,15 @@ with signal:
         if rsi >= 70 or rsi <= 30:
             st.caption("RSI atrodas ārpus 30–70 diapazona. Tas pats par sevi nav darījuma signāls.")
 with profile:
-    st.subheader(item.name)
+    st.subheader(item.display_name)
     if item.isin == ISIN:
         st.markdown(
             f"ISIN: **{ISIN}**. Akumulējošs pasaules akciju ETF. Pārvaldības un citas pastāvīgās izmaksas: **0,07 % gadā**. "
             "Indekss: Solactive GBS Global Markets Large & Mid Cap USD Index. "
             "[Amundi faktu lapa (30.09.2026.)]"
             "(https://www.amundietf.de/pdfDocuments/monthly-factsheet/IE0003XJA0J9/DEU/DEU/RETAIL/ETF/20260930#page=4)")
+    elif item.kind is None:
+        st.write("Katalogā pieejams instrumenta nosaukums, simbols un birža.")
     else:
         st.write("Šajā versijā pieejami cenu dati un tehniskie rādītāji. Detalizēta fundamentālā analīze vēl nav pievienota.")
     if item.yahoo_symbol:

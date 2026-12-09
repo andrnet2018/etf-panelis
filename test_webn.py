@@ -44,7 +44,11 @@ class AnalysisTests(unittest.TestCase):
 class SearchTests(unittest.TestCase):
     def test_local_search_is_case_insensitive_and_keeps_listings_separate(self):
         expected = [("WEBN", "Xetra"), ("WEBN", "Euronext Milan"), ("WEBQ", "Xetra")]
-        for query in ("web", "WEB", "  WeB  ", "Amundi Prime", "IE0003XJA0J9"):
+        web_results = search("web")
+        self.assertEqual([(i.symbol, i.exchange) for i in web_results[:3]], expected)
+        for query in ("WEB", "  WeB  "):
+            self.assertEqual(search(query), web_results)
+        for query in ("Amundi Prime", "IE0003XJA0J9"):
             with self.subTest(query=query):
                 self.assertEqual([(i.symbol, i.exchange) for i in search(query)], expected)
         self.assertEqual(search("webn.de"), [WEBN])
@@ -226,7 +230,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(extended, [item.label for item in search("ETF")[:10]])
         self.assertEqual(extended[:5], first)
         app.button(key="more_results").click().run()
-        self.assertEqual([button.label for button in self.match_buttons(app)], [item.label for item in search("ETF")])
+        self.assertEqual([button.label for button in self.match_buttons(app)], [item.label for item in search("ETF")[:15]])
         self.search(app, "WEB")
         self.search(app, "ETF")
         self.assertEqual([button.label for button in self.match_buttons(app)], first)
@@ -249,6 +253,18 @@ class DashboardTests(unittest.TestCase):
             market.assert_not_called()
             self.return_home(app)
             self.assertEqual([button.label for button in self.recent_buttons(app)], [search("WEBN")[1].label, WEBN.label])
+
+    def test_unverified_sec_listing_has_no_price_source_in_live_mode(self):
+        listing = Instrument("TWIN", "Unverified listing", "Nasdaq")
+        with patch("instruments.CATALOG", (listing,)), patch("webn.market_history") as market:
+            app = self.app()
+            self.search(app, "TWIN")
+            self.assertIn("Tips neapstiprināts · Valūta neapstiprināta", self.match_buttons(app)[0].label)
+            self.open_result(app)
+            self.assertIn("Cenu dati nav pieejami", [element.value for element in app.info])
+            self.assertFalse(app.metric)
+            self.assertFalse(app.file_uploader)
+            market.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

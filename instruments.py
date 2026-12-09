@@ -2,9 +2,12 @@
 from dataclasses import dataclass
 import json
 from pathlib import Path
+import re
 import unicodedata
 
 MIN_QUERY_LENGTH = 3
+SEED_CATALOG_PATH = Path(__file__).with_name("catalog-2026-12-09.json")
+SEC_CATALOG_PATTERN = "catalog-????-??-??-sec.json"
 
 YAHOO_EXCHANGES = {
     "Nasdaq": ("NMS", "NGM", "NCM"),
@@ -30,12 +33,22 @@ class Instrument:
         return f"{self.exchange}:{self.symbol}:{self.currency or ''}"
 
     @property
+    def display_name(self):
+        return re.sub(r"([\\`*_\[\]<>!~$])", r"\\\1", self.name)
+
+    @property
     def label(self):
-        currency = f" · {self.currency}" if self.currency else ""
-        return f"{self.name} ({self.symbol}) · {self.exchange}{currency}"
+        details = [self.exchange]
+        if self.currency:
+            details.append(self.currency)
+        if self.kind is None:
+            details.append("Tips neapstiprināts")
+            if self.currency is None:
+                details.append("Valūta neapstiprināta")
+        return f"{self.display_name} ({self.symbol}) · {' · '.join(details)}"
 
 
-CATALOG_PATH = Path(__file__).with_name("catalog-2026-12-09.json")
+CATALOG_PATH = max(SEED_CATALOG_PATH.parent.glob(SEC_CATALOG_PATTERN), default=SEED_CATALOG_PATH)
 CATALOG = tuple(Instrument(**row) for row in json.loads(CATALOG_PATH.read_text(encoding="utf-8"))["listings"])
 WEBN = next(item for item in CATALOG if item.yahoo_symbol == "WEBN.DE")
 MSFT = next(item for item in CATALOG if item.yahoo_symbol == "MSFT")
