@@ -1,5 +1,8 @@
 from builtins import __import__ as original_import
+from base64 import b64decode
+import json
 from pathlib import Path
+import re
 from socket import socket
 import unittest
 from unittest.mock import patch
@@ -32,7 +35,8 @@ class PublicCatalogTests(unittest.TestCase):
         self.assertFalse(app.file_uploader)
         self.assertFalse(app.get("vega_lite_chart"))
         self.assertFalse(app.get("progress"))
-        self.assertIn("Cenu dati šajā vietnē netiek rādīti.", [caption.value for caption in app.caption])
+        self.assertIn("Panelis neielādē cenu sērijas un neaprēķina 0–100 punktus.", [c.value for c in app.caption])
+        self.assertFalse(app.get("iframe"))
 
     def test_public_catalog_works_offline_even_with_live_environment_and_url(self):
         original_connect = socket.connect
@@ -101,3 +105,40 @@ class PublicCatalogTests(unittest.TestCase):
         self.find(app, "Microsoft")
         self.assertIsNone(app.radio[0].value)
         self.assertTrue(app.button(key="open_profile").disabled)
+
+    def test_tradingview_requires_a_click_and_stays_on_the_exact_webn_listing(self):
+        app = self.app()
+        app.query_params["tvwidgetsymbol"] = "NASDAQ:MSFT"
+        app.query_params["symbol"] = "AMEX:SPY"
+        app.run()
+        self.find(app, "WEBN.DE")
+        self.open_profile(app, WEBN)
+        self.assertEqual(app.button(key="load_webn_chart").label, "Rādīt TradingView grafiku")
+        self.assertIn("Grafiku nodrošina TradingView. Dati var būt aizkavēti.", [c.value for c in app.caption])
+        exchange_url = app.link_button[0].url
+        app.button(key="load_webn_chart").click().run()
+        self.assertFalse(app.exception)
+        (frame,) = app.get("iframe")
+        prefix, encoded = frame.proto.src.split(",", 1)
+        self.assertEqual(prefix, "data:text/html;base64")
+        html = b64decode(encoded).decode("utf-8")
+        script = re.search(r"<script\b[^>]*>(.*?)</script>", html, re.DOTALL)
+        self.assertIsNotNone(script)
+        assert script is not None
+        settings = json.loads(script.group(1))
+        self.assertEqual(settings["symbol"], "XETR:WEBN")
+        self.assertEqual(settings["interval"], "D")
+        self.assertIs(settings["allow_symbol_change"], False)
+        self.assertIn("embed-widget-advanced-chart.js", html)
+        self.assertIn("by TradingView", html)
+        self.assertEqual(app.link_button[0].url, exchange_url)
+        app.button(key="back_to_search").click().run()
+        self.assertFalse(app.get("iframe"))
+        for query, listing in (("WEBN", search("WEBN")[1]), ("WEBQ", search("WEBQ")[0]), ("Microsoft", search("Microsoft")[0])):
+            self.find(app, query)
+            self.open_profile(app, listing)
+            self.assertFalse(any(button.key == "load_webn_chart" for button in app.button))
+            app.button(key="back_to_search").click().run()
+        app.button(key=f"recent:{WEBN.listing_id}").click().run()
+        self.assertFalse(app.get("iframe"))
+        self.assertEqual(app.link_button[0].url, exchange_url)

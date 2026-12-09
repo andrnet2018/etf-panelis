@@ -21,7 +21,7 @@ Ja `py` neatrod Python, pārbaudi `python --version` un, ja tā ir versija 3.12,
 .\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-Atver [publisko katalogu lokāli](http://127.0.0.1:8501). Izvēlies kotējumu un nospied **Atvērt profilu**. Profils izmanto lokālo kataloga failu. Cenu dati šajā vietnē netiek rādīti. [WEBN Xetra/EUR kotējums Deutsche Börse vietnē](https://live.deutsche-boerse.com/etf/amundi-prime-all-country-world-ucits-etf-acc?mic=XETR).
+Atver [publisko katalogu lokāli](http://127.0.0.1:8501). Izvēlies kotējumu un nospied **Atvērt profilu**. Profils izmanto lokālo kataloga failu. WEBN Xetra/EUR profilā poga **Rādīt TradingView grafiku** ielādē ārējo grafiku pārlūkā. Panelis neielādē cenu sērijas un neaprēķina 0–100 punktus. [TradingView Advanced Chart](https://www.tradingview.com/widget-docs/widgets/charts/advanced-chart/) · [WEBN Xetra/EUR kotējums Deutsche Börse vietnē](https://live.deutsche-boerse.com/etf/amundi-prime-all-country-world-ucits-etf-acc?mic=XETR).
 
 ### Privātā analīze vietējai lietošanai
 
