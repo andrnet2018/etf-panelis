@@ -1,6 +1,7 @@
 """Public instrument catalogue and listing profiles."""
 
 from base64 import b64encode
+import json
 
 import streamlit as st
 
@@ -9,38 +10,47 @@ from instruments import CATALOG, CATALOG_DATE, MIN_QUERY_LENGTH, Instrument, sea
 SEARCH_PAGE_SIZE = 5
 WEBN_XETRA_URL = "https://live.deutsche-boerse.com/etf/amundi-prime-all-country-world-ucits-etf-acc?mic=XETR"
 PRICE_NOTICE = "Panelis neielādē cenu sērijas un neaprēķina 0–100 punktus."
-WEBN_TRADINGVIEW_HTML = """<!doctype html>
+TRADINGVIEW_SYMBOLS = {
+    ("WEBN", "Xetra", "EUR", "IE0003XJA0J9"): "XETR:WEBN",
+    ("MSFT", "Nasdaq", "USD", None): "NASDAQ:MSFT",
+    ("AAPL", "Nasdaq", "USD", None): "NASDAQ:AAPL",
+}
+CHART_SETTINGS = {
+    "autosize": True, "interval": "D", "timezone": "exchange", "theme": "light", "style": "1",
+    "locale": "en", "hide_side_toolbar": True, "allow_symbol_change": False, "calendar": False,
+    "support_host": "https://www.tradingview.com",
+}
+TECHNICAL_SETTINGS = {
+    "interval": "1D", "width": "100%", "height": "100%", "displayMode": "single",
+    "showIntervalTabs": False, "isTransparent": False, "colorTheme": "light", "locale": "en",
+}
+
+
+def tradingview_frame(widget, symbol_url, settings, *, alt, height):
+    html = f"""<!doctype html>
 <html lang="lv" style="height:100%">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
 <body style="height:100%;margin:0">
 <div class="tradingview-widget-container" style="height:100%;width:100%">
   <div class="tradingview-widget-container__widget" style="height:calc(100% - 32px);width:100%"></div>
   <div class="tradingview-widget-copyright">
-    <a href="https://www.tradingview.com/symbols/XETR-WEBN/" rel="noopener nofollow" target="_blank">WEBN chart</a>
+    <a href="{symbol_url}" rel="noopener nofollow" target="_blank">Skatīt instrumentu TradingView</a>
     <span class="trademark"> by TradingView</span>
   </div>
-  <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js" async>
-  {
-    "autosize": true,
-    "symbol": "XETR:WEBN",
-    "interval": "D",
-    "timezone": "exchange",
-    "theme": "light",
-    "style": "1",
-    "locale": "en",
-    "hide_side_toolbar": true,
-    "allow_symbol_change": false,
-    "calendar": false,
-    "support_host": "https://www.tradingview.com"
-  }
+  <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-{widget}.js" async>
+  {json.dumps(settings)}
   </script>
 </div>
 </body>
 </html>"""
+    # Keep TradingView's URL parameters separate from the app's URL.
+    src = "data:text/html;base64," + b64encode(html.encode("utf-8")).decode("ascii")
+    st.iframe(src, height=height, alt=alt)
 
 st.set_page_config(page_title="Akciju un ETF panelis", layout="centered")
 for key, default in {
-    "instrument": None, "recent_instruments": [], "search_limit": SEARCH_PAGE_SIZE, "show_webn_chart": False,
+    "instrument": None, "recent_instruments": [], "search_limit": SEARCH_PAGE_SIZE,
+    "show_chart": False, "show_technicals": False,
 }.items():
     st.session_state.setdefault(key, default)
 
@@ -49,7 +59,8 @@ def open_profile(item: Instrument):
     other_recent = [recent for recent in st.session_state.recent_instruments if recent.listing_id != item.listing_id]
     st.session_state.recent_instruments = [item, *other_recent[:3]]
     st.session_state.instrument = item
-    st.session_state.show_webn_chart = False
+    st.session_state.show_chart = False
+    st.session_state.show_technicals = False
     st.rerun()
 
 
@@ -62,8 +73,8 @@ def show_more_results():
     st.session_state.search_limit += SEARCH_PAGE_SIZE
 
 
-def show_webn_chart():
-    st.session_state.show_webn_chart = True
+def show_widget(state_key):
+    st.session_state[state_key] = True
 
 
 item = st.session_state.instrument
@@ -108,12 +119,26 @@ st.caption(" · ".join((item.symbol, item.exchange, item.currency or "Valūta ne
 if item.isin:
     st.text(f"ISIN {item.isin}")
 st.caption(PRICE_NOTICE)
-if (item.symbol, item.exchange, item.currency, item.isin) == ("WEBN", "Xetra", "EUR", "IE0003XJA0J9"):
+tv_symbol = TRADINGVIEW_SYMBOLS.get((item.symbol, item.exchange, item.currency, item.isin))
+if tv_symbol == "XETR:WEBN":
     st.link_button("Skatīt WEBN kotējumu Xetra", WEBN_XETRA_URL)
-    st.caption("Grafiku nodrošina TradingView. Dati var būt aizkavēti.")
-    if st.session_state.show_webn_chart:
-        # A separate document keeps the widget away from the app's URL parameters, including tvwidgetsymbol.
-        chart_url = "data:text/html;base64," + b64encode(WEBN_TRADINGVIEW_HTML.encode("utf-8")).decode("ascii")
-        st.iframe(chart_url, height=480, alt="WEBN Xetra/EUR dienas cenu vēsture")
-    else:
-        st.button("Rādīt TradingView grafiku", key="load_webn_chart", on_click=show_webn_chart)
+if tv_symbol:
+    symbol_url = f"https://www.tradingview.com/symbols/{tv_symbol.replace(':', '-')}/"
+    st.link_button("Skatīt instrumentu TradingView", symbol_url)
+    with st.container():
+        if not st.session_state.show_chart:
+            st.button("Rādīt TradingView grafiku", key="load_chart", on_click=show_widget, args=("show_chart",))
+        if not st.session_state.show_technicals:
+            st.button("Rādīt tehnisko analīzi", key="load_technicals", on_click=show_widget, args=("show_technicals",))
+    with st.container():
+        if st.session_state.show_chart:
+            st.caption("Grafiku nodrošina TradingView. Dati var būt aizkavēti.")
+            if item.exchange == "Nasdaq":
+                st.caption("ASV akciju grafika dati ir no Cboe One.")
+            tradingview_frame("advanced-chart", symbol_url, {**CHART_SETTINGS, "symbol": tv_symbol},
+                              height=480, alt=f"{tv_symbol} dienas cenu vēsture")
+    with st.container():
+        if st.session_state.show_technicals:
+            st.caption("TradingView tehniskais vērtējums, nevis ieguldījumu ieteikums")
+            tradingview_frame("technical-analysis", symbol_url, {**TECHNICAL_SETTINGS, "symbol": tv_symbol},
+                              height=440, alt=f"{tv_symbol} dienas tehniskās analīzes kopsavilkums")
