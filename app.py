@@ -73,8 +73,8 @@ def show_more_results():
     st.session_state.search_limit += SEARCH_PAGE_SIZE
 
 
-def show_widget(state_key):
-    st.session_state[state_key] = True
+def toggle_widget(state_key):
+    st.session_state[state_key] = not st.session_state[state_key]
 
 
 item = st.session_state.instrument
@@ -126,10 +126,10 @@ if tv_symbol:
     symbol_url = f"https://www.tradingview.com/symbols/{tv_symbol.replace(':', '-')}/"
     st.link_button("Skatīt instrumentu TradingView", symbol_url)
     with st.container():
-        if not st.session_state.show_chart:
-            st.button("Rādīt TradingView grafiku", key="load_chart", on_click=show_widget, args=("show_chart",))
-        if not st.session_state.show_technicals:
-            st.button("Rādīt tehnisko analīzi", key="load_technicals", on_click=show_widget, args=("show_technicals",))
+        chart_action = "Paslēpt" if st.session_state.show_chart else "Rādīt"
+        st.button(f"{chart_action} TradingView grafiku", key="load_chart", on_click=toggle_widget, args=("show_chart",))
+        technicals_action = "Paslēpt" if st.session_state.show_technicals else "Rādīt"
+        st.button(f"{technicals_action} tehnisko analīzi", key="load_technicals", on_click=toggle_widget, args=("show_technicals",))
     with st.container():
         if st.session_state.show_chart:
             st.caption("Grafiku nodrošina TradingView. Dati var būt aizkavēti.")
