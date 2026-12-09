@@ -1,7 +1,7 @@
 # Akciju un ETF panelis
 
 Python 3.12 + Streamlit. Bez datubāzes, API atslēgām un brokeru integrācijas.
-Meklē pēc akcijas vai ETF nosaukuma un biržas simbola. Ieteikumi parādās pēc trim rakstzīmēm. Izvēloties kotējumu, atveras analīze un instrumenta profils. Ja kotējumam ir pieejama cenu vēsture, panelis rāda grafiku un tehniskos rādītājus. **Nesen skatītie** glabā līdz četriem kotējumiem pašreizējā sesijā.
+Meklē pēc akcijas vai ETF nosaukuma un biržas simbola. Ieteikumi parādās pēc trim rakstzīmēm. **Nesen skatītie** glabā līdz četriem kotējumiem pašreizējā sesijā.
 
 ## Lokāli Windows PowerShell
 
@@ -11,12 +11,25 @@ Atver termināli repozitorija saknē (`app.py`).
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m unittest -v
-.\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
 ```
 
 Ja `py` neatrod Python, pārbaudi `python --version` un, ja tā ir versija 3.12, izveido vidi ar `python -m venv .venv`.
 
-Atver http://127.0.0.1:8501. Serveri aptur ar Ctrl+C. Lai atsevišķi ieslēgtu lokālo Yahoo/CSV režīmu, pirms palaišanas iestati `$env:ETF_DATA_MODE = 'live'`. Lai atgrieztos demonstrācijas režīmā, izpildi `Remove-Item Env:ETF_DATA_MODE -ErrorAction SilentlyContinue` un palaid serveri vēlreiz.
+### Publiskā kataloga kandidāts
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
+```
+
+Atver [publisko katalogu lokāli](http://127.0.0.1:8501). Izvēlies kotējumu un nospied **Atvērt profilu**. Profils izmanto lokālo kataloga failu. Cenu dati šajā vietnē netiek rādīti. [WEBN Xetra/EUR kotējums Deutsche Börse vietnē](https://live.deutsche-boerse.com/etf/amundi-prime-all-country-world-ucits-etf-acc?mic=XETR).
+
+### Privātā analīze vietējai lietošanai
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run app_local.py --server.address 127.0.0.1 --server.port 8502
+```
+
+Atver [vietējo analīzi](http://127.0.0.1:8502). Pēc kotējuma izvēles analīze rāda grafiku un tehniskos rādītājus, ja ir pieejama cenu vēsture. Serveri aptur ar Ctrl+C. Lai ieslēgtu Yahoo/CSV režīmu šajā lokālajā ieejas failā, pirms palaišanas iestati `$env:ETF_DATA_MODE = 'live'`. Lai atgrieztos demonstrācijas režīmā, izpildi `Remove-Item Env:ETF_DATA_MODE -ErrorAction SilentlyContinue` un palaid `app_local.py` vēlreiz.
 
 ## Instrumentu katalogs
 
@@ -51,11 +64,11 @@ Imports sāk ar pamata izlasi, pievieno aktuālā SEC faila Nasdaq un NYSE ierak
 
 SEC dati apstiprina emitenta nosaukuma, simbola un biržas saistību. Jaunajiem ierakstiem instrumenta tips un tirdzniecības valūta paliek neapstiprināti, un panelis tiem nerāda cenu vēsturi. Pārējās SEC biržas un SEC fondu saraksts šajā importā nav iekļauti.
 
-## Datu režīmi
+## Privātās analīzes datu režīmi
 
 - Noklusējumā sintētiskas cenas pieejamas WEBN Xetra/EUR un MSFT Nasdaq/USD. Citiem kotējumiem panelis parāda “Cenu dati nav pieejami”.
 - Lokālais `ETF_DATA_MODE=live` izmanto Yahoo Finance ar yfinance kotējumiem, kuriem katalogā ir Yahoo simbols. Pirms cenu attēlošanas pārbauda simbolu, biržu un, ja katalogā norādīta, valūtu. Pieejami pēdējā gada dienas slēgumi no iepriekšējām sesijām. CSV ar `Date,Close` var izmantot kotējumiem ar zināmu valūtu.
 - SMA 50/200, RSI 14 un 20 sesiju izmaiņa. 0–100 punkti raksturo piecus tehniskos salīdzinājumus, nevis prognozi vai ieguldījumu ieteikumu. Akciju fundamentālie rādītāji vēl nav ieviesti.
 
 ## Community Cloud (pēc lokālās pārbaudes)
-Izmanto privātu GitHub repozitoriju, pārbaudīto `main`, ieejas failu `app.py` un Python 3.12. Community Cloud veikto izvietošanu pārbaudi ar WEBN un MSFT. Nekonfigurē `ETF_DATA_MODE=live` vai slepenos mainīgos. GitHub repozitorija un Streamlit lietotnes privātumu pārbaudi atsevišķi. `.streamlit/config.toml` nesaista Cloud serveri ar localhost; vietējā palaišanā adresi norāda komandā.
+Publiskā kataloga ieejas fails ir `app.py`, un paredzētā Python versija ir 3.12. `app_local.py` ir paredzēts palaišanai uz `127.0.0.1`. GitHub repozitorija un Streamlit lietotnes privātumu pārbaudi atsevišķi. `.streamlit/config.toml` nesaista Cloud serveri ar localhost. Vietējā palaišanā adresi norāda komandā.

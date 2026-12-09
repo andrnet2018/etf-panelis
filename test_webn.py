@@ -124,7 +124,7 @@ class DashboardTests(unittest.TestCase):
             market.assert_not_called()
 
     def app(self):
-        return AppTest.from_file(str(Path(__file__).with_name("app.py")), default_timeout=20).run()
+        return AppTest.from_file(str(Path(__file__).with_name("app_local.py")), default_timeout=20).run()
 
     def test_recent_instruments_reopen_and_move_to_front_without_duplicates(self):
         with patch.dict(environ):

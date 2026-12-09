@@ -49,7 +49,9 @@ class Instrument:
 
 
 CATALOG_PATH = max(SEED_CATALOG_PATH.parent.glob(SEC_CATALOG_PATTERN), default=SEED_CATALOG_PATH)
-CATALOG = tuple(Instrument(**row) for row in json.loads(CATALOG_PATH.read_text(encoding="utf-8"))["listings"])
+_catalog = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+CATALOG_DATE = _catalog.get("sec_import", {}).get("imported_on", _catalog["verified_on"])
+CATALOG = tuple(Instrument(**row) for row in _catalog["listings"])
 WEBN = next(item for item in CATALOG if item.yahoo_symbol == "WEBN.DE")
 MSFT = next(item for item in CATALOG if item.yahoo_symbol == "MSFT")
 
