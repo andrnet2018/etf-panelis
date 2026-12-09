@@ -15,6 +15,12 @@ YAHOO_EXCHANGES = {
     "NYSE Arca": ("PCX",),
     "Xetra": ("GER",),
 }
+TRADINGVIEW_EXCHANGES = {"Nasdaq": "NASDAQ", "NYSE": "NYSE"}
+TRADINGVIEW_EXCEPTIONS = {
+    ("WEBN", "Xetra", "EUR", "IE0003XJA0J9"): "XETR:WEBN",
+    ("WEBQ", "Xetra", "USD", "IE0003XJA0J9"): "XETR:WEBQ",
+    ("BRK-B", "NYSE", None, None): "NYSE:BRK.B",
+}
 
 
 @dataclass(frozen=True)
@@ -56,9 +62,26 @@ WEBN = next(item for item in CATALOG if item.yahoo_symbol == "WEBN.DE")
 MSFT = next(item for item in CATALOG if item.yahoo_symbol == "MSFT")
 
 
+def automatic_tradingview_symbol(item: Instrument) -> str | None:
+    market = TRADINGVIEW_EXCHANGES.get(item.exchange)
+    if market and re.fullmatch(r"[A-Z]{1,5}", item.symbol):
+        return f"{market}:{item.symbol}"
+    return None
+
+
+def tradingview_symbol(item: Instrument) -> str | None:
+    key = (item.symbol, item.exchange, item.currency, item.isin)
+    return TRADINGVIEW_EXCEPTIONS.get(key) or automatic_tradingview_symbol(item)
+
+
 def normalized(value):
     folded = unicodedata.normalize("NFKD", value.casefold())
     return " ".join("".join(char for char in folded if not unicodedata.combining(char)).split())
+
+
+def search_exact_symbol(query):
+    key = query.strip().casefold()
+    return [item for item in CATALOG if item.symbol.casefold() == key] if key else []
 
 
 def search(query):

@@ -21,9 +21,11 @@ Ja `py` neatrod Python, pārbaudi `python --version` un, ja tā ir versija 3.12,
 .\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-Atver [publisko katalogu lokāli](http://127.0.0.1:8501). Izvēlies kotējumu un nospied **Atvērt profilu**. Profils izmanto lokālo kataloga failu. WEBN Xetra/EUR, Microsoft Nasdaq un Apple Nasdaq profilos pogas **Rādīt TradingView grafiku** un **Rādīt tehnisko analīzi** pārlūkā atsevišķi ielādē TradingView dienas grafiku un tehnisko kopsavilkumu. Panelis neielādē cenu sērijas un neaprēķina 0–100 punktus. [TradingView Advanced Chart](https://www.tradingview.com/widget-docs/widgets/charts/advanced-chart/) · [TradingView Technical Analysis](https://www.tradingview.com/widget-docs/widgets/symbol-details/technical-analysis/) · [WEBN Xetra/EUR kotējums Deutsche Börse vietnē](https://live.deutsche-boerse.com/etf/amundi-prime-all-country-world-ucits-etf-acc?mic=XETR).
+Atver [publisko katalogu lokāli](http://127.0.0.1:8501). Ieteikumi parādās no trim rakstzīmēm. Vienas vai divu rakstzīmju simboliem, piemēram, `V` un `KO`, nospied **Meklēt precīzu simbolu**. Izvēlies kotējumu un nospied **Atvērt profilu**.
 
-Microsoft un Apple kotējumi katalogā ir Nasdaq. TradingView iegultais grafiks ASV akcijām rāda aizkavētos Cboe One datus. [TradingView logrīku tirgu pārklājums](https://www.tradingview.com/widget-docs/markets/north-america/).
+Nasdaq un NYSE standarta simbolus kartē automātiski pēc biržas. Pārbaudītajiem izņēmumiem izmanto atsevišķus kartējumus. Atbalstītajos profilos pogas **Rādīt TradingView grafiku** un **Rādīt tehnisko analīzi** pārlūkā atsevišķi ielādē dienas grafiku un tehnisko kopsavilkumu. Paneļa serveris neielādē cenu sērijas un neaprēķina 0–100 punktus. ASV akciju grafikos TradingView izmanto aizkavētos Cboe One datus. Automātiska kartēšana vienam simbolam negarantē datu pieejamību abos logrīkos. [TradingView Advanced Chart](https://www.tradingview.com/widget-docs/widgets/charts/advanced-chart/) · [TradingView Technical Analysis](https://www.tradingview.com/widget-docs/widgets/symbol-details/technical-analysis/) · [TradingView logrīku tirgu pārklājums](https://www.tradingview.com/widget-docs/markets/north-america/).
+
+WEBN Milānas profilā pieejama biržas saite. TradingView `EURONEXT:WEBN` identificē kā Parīzes kotējumu. [Milānas kotējums Borsa Italiana](https://www.borsaitaliana.it/borsa/etf/scheda/IE0003XJA0J9-ETFP.html?lang=en) · [TradingView EURONEXT:WEBN](https://www.tradingview.com/symbols/EURONEXT-WEBN/).
 
 ### Privātā analīze vietējai lietošanai
 
@@ -47,12 +49,13 @@ Atver [vietējo analīzi](http://127.0.0.1:8502). Pēc kotējuma izvēles analī
 No projekta saknes palaid:
 
 ```powershell
-.\.venv\Scripts\python.exe -X utf8 .\import_sec_catalog.py
+New-Item -ItemType Directory -Force -Path .\.venv\sec-refresh | Out-Null
+.\.venv\Scripts\python.exe -X utf8 .\import_sec_catalog.py --output-dir .\.venv\sec-refresh
 ```
 
 Komanda nosūta vienu pieprasījumu [SEC `company_tickers_exchange.json`](https://www.sec.gov/files/company_tickers_exchange.json) ar deklarētu `User-Agent`. Ar `$env:SEC_USER_AGENT` vari norādīt projekta nosaukumu un sasniedzamu kontaktadresi atbilstoši [SEC piekļuves vadlīnijām](https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data). HTTP atteikuma gadījumā komanda ziņo statusu un neveic atkārtotu pieprasījumu. Lai pārbaudītu iepriekš iegūtu SEC failu bez tīkla, izmanto `--input <fails>` un, ja rezultātu vēlies glabāt atsevišķi, `--output-dir <esoša-mape>`.
 
-Imports sāk ar pamata izlasi, pievieno aktuālā SEC faila Nasdaq un NYSE ierakstus un apvieno tos pēc simbola un biržas. Pārbaudītajam pamata ierakstam ir prioritāte. Derīgu rezultātu ieraksta datētā `catalog-YYYY-MM-DD-sec.json`, vienā solī aizstājot tās pašas dienas iepriekšējo rezultātu. Nederīgs fails vai neizdevies imports saglabā esošo katalogu. Pēc servera pārstartēšanas lietotne lasa jaunāko datēto importa failu vai pamata izlasi, ja importa faila nav. Lietotnes startam un meklēšanai SEC tīkla piekļuve nav vajadzīga.
+Imports sāk ar pamata izlasi, pievieno aktuālā SEC faila Nasdaq un NYSE ierakstus un apvieno tos pēc simbola un biržas. Pārbaudītajam pamata ierakstam ir prioritāte. Rezultāts ir datēts `catalog-YYYY-MM-DD-sec.json`. Pirms atjaunošanas salīdzini kandidātu ar pašreizējo failu, pārbaudi kotējumu skaitu katrā biržā un pamata ierakstu saglabāšanu. Identiska, bojāta vai negaidīti sarukuša kandidāta gadījumā atstāj pašreizējo failu. Pēc servera pārstartēšanas lietotne lasa jaunāko datēto importa failu projekta saknē vai pamata izlasi, ja importa faila nav. Lietotnes startam un meklēšanai SEC tīkla piekļuve nav vajadzīga.
 
 2026. gada 9. decembrī [importētajā katalogā](catalog-2026-12-09-sec.json) pievienoti **7 572 kotējumi**, un katalogā kopā ir **7 593**.
 

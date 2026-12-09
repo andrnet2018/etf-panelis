@@ -5,16 +5,12 @@ import json
 
 import streamlit as st
 
-from instruments import CATALOG, CATALOG_DATE, MIN_QUERY_LENGTH, Instrument, search
+from instruments import CATALOG, CATALOG_DATE, MIN_QUERY_LENGTH, Instrument, search, search_exact_symbol, tradingview_symbol
 
 SEARCH_PAGE_SIZE = 5
 WEBN_XETRA_URL = "https://live.deutsche-boerse.com/etf/amundi-prime-all-country-world-ucits-etf-acc?mic=XETR"
+WEBN_MILAN_URL = "https://www.borsaitaliana.it/borsa/etf/scheda/IE0003XJA0J9-ETFP.html?lang=en"
 PRICE_NOTICE = "Panelis neielādē cenu sērijas un neaprēķina 0–100 punktus."
-TRADINGVIEW_SYMBOLS = {
-    ("WEBN", "Xetra", "EUR", "IE0003XJA0J9"): "XETR:WEBN",
-    ("MSFT", "Nasdaq", "USD", None): "NASDAQ:MSFT",
-    ("AAPL", "Nasdaq", "USD", None): "NASDAQ:AAPL",
-}
 CHART_SETTINGS = {
     "autosize": True, "interval": "D", "timezone": "exchange", "theme": "light", "style": "1",
     "locale": "en", "hide_side_toolbar": True, "allow_symbol_change": False, "calendar": False,
@@ -50,7 +46,7 @@ def tradingview_frame(widget, symbol_url, settings, *, alt, height):
 st.set_page_config(page_title="Akciju un ETF panelis", layout="centered")
 for key, default in {
     "instrument": None, "recent_instruments": [], "search_limit": SEARCH_PAGE_SIZE,
-    "show_chart": False, "show_technicals": False,
+    "show_chart": False, "show_technicals": False, "short_symbol_query": None,
 }.items():
     st.session_state.setdefault(key, default)
 
@@ -66,6 +62,7 @@ def open_profile(item: Instrument):
 
 def reset_search():
     st.session_state.search_limit = SEARCH_PAGE_SIZE
+    st.session_state.short_symbol_query = None
     st.session_state.pop("profile_listing", None)
 
 
@@ -88,8 +85,12 @@ if item is None:
         "Nosaukums vai biržas simbols", placeholder="Piemēram, WEBN, Amundi vai Microsoft",
         max_chars=90, type="search", live="350ms", key="instrument_query", on_change=reset_search,
     ).strip()
-    if len(query) >= MIN_QUERY_LENGTH:
-        matches = search(query)
+    short_query = 0 < len(query) < MIN_QUERY_LENGTH
+    if short_query and st.button("Meklēt precīzu simbolu", key="search_exact_symbol"):
+        st.session_state.short_symbol_query = query
+    submitted_short_query = short_query and st.session_state.short_symbol_query == query
+    if len(query) >= MIN_QUERY_LENGTH or submitted_short_query:
+        matches = search_exact_symbol(query) if submitted_short_query else search(query)
         if matches:
             selected = st.radio(
                 "Meklēšanas rezultāti", matches[:st.session_state.search_limit], index=None,
@@ -119,12 +120,16 @@ st.caption(" · ".join((item.symbol, item.exchange, item.currency or "Valūta ne
 if item.isin:
     st.text(f"ISIN {item.isin}")
 st.caption(PRICE_NOTICE)
-tv_symbol = TRADINGVIEW_SYMBOLS.get((item.symbol, item.exchange, item.currency, item.isin))
+tv_symbol = tradingview_symbol(item)
 if tv_symbol == "XETR:WEBN":
     st.link_button("Skatīt WEBN kotējumu Xetra", WEBN_XETRA_URL)
+if (item.symbol, item.exchange, item.currency, item.isin) == ("WEBN", "Euronext Milan", "EUR", "IE0003XJA0J9"):
+    st.caption("TradingView logrīks šim Milānas kotējumam nav pieejams.")
+    st.link_button("Skatīt WEBN kotējumu Milānā", WEBN_MILAN_URL)
 if tv_symbol:
     symbol_url = f"https://www.tradingview.com/symbols/{tv_symbol.replace(':', '-')}/"
     st.link_button("Skatīt instrumentu TradingView", symbol_url)
+    st.caption("Ja logrīks neparāda datus, pārbaudi kotējumu TradingView saitē.")
     with st.container():
         chart_action = "Paslēpt" if st.session_state.show_chart else "Rādīt"
         st.button(f"{chart_action} TradingView grafiku", key="load_chart", on_click=toggle_widget, args=("show_chart",))
@@ -133,7 +138,7 @@ if tv_symbol:
     with st.container():
         if st.session_state.show_chart:
             st.caption("Grafiku nodrošina TradingView. Dati var būt aizkavēti.")
-            if item.exchange == "Nasdaq":
+            if item.exchange in ("Nasdaq", "NYSE"):
                 st.caption("ASV akciju grafika dati ir no Cboe One.")
             tradingview_frame("advanced-chart", symbol_url, {**CHART_SETTINGS, "symbol": tv_symbol},
                               height=480, alt=f"{tv_symbol} dienas cenu vēsture")

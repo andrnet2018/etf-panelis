@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
-from instruments import CATALOG, WEBN, search
+from instruments import CATALOG, CATALOG_PATH, WEBN, Instrument, automatic_tradingview_symbol, search, tradingview_symbol
 
 
 def offline_import(name, *args, **kwargs):
@@ -57,8 +57,11 @@ class PublicCatalogTests(unittest.TestCase):
             app.query_params["mode"] = "live"
             app.run()
             self.assertFalse(app.exception)
-            self.assertEqual(len(CATALOG), 7593)
-            self.assertIn("Kataloga datums 2026-12-09 · 7 593 kotējumi", [caption.value for caption in app.caption])
+            snapshot = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+            date = snapshot.get("sec_import", {}).get("imported_on", snapshot["verified_on"])
+            count = f"{len(snapshot['listings']):,}".replace(",", " ")
+            self.assertEqual(len(CATALOG), len(snapshot["listings"]))
+            self.assertIn(f"Kataloga datums {date} · {count} kotējumi", [caption.value for caption in app.caption])
             self.assertIn("Vēl nav skatītu instrumentu", [caption.value for caption in app.caption])
             self.find(app, "  we  ")
             self.assertFalse(app.radio)
@@ -76,7 +79,10 @@ class PublicCatalogTests(unittest.TestCase):
             self.find(app, "WEBN")
             self.open_profile(app, milan)
             self.assertIn("WEBN · Euronext Milan · EUR · ETF", [caption.value for caption in app.caption])
-            self.assertFalse(app.link_button)
+            self.assertIn("TradingView logrīks šim Milānas kotējumam nav pieejams.", [c.value for c in app.caption])
+            self.assertEqual([link.url for link in app.link_button], [
+                "https://www.borsaitaliana.it/borsa/etf/scheda/IE0003XJA0J9-ETFP.html?lang=en",
+            ])
             app.button(key="back_to_search").click().run()
             self.assertEqual([button.label for button in app.button], [milan.label, WEBN.label])
             app.button(key=f"recent:{WEBN.listing_id}").click().run()
@@ -92,7 +98,23 @@ class PublicCatalogTests(unittest.TestCase):
         self.find(app, "AMD")
         self.open_profile(app, search("AMD")[0])
         self.assertIn("AMD · Nasdaq · Valūta neapstiprināta · Tips neapstiprināts", [c.value for c in app.caption])
-        self.assertFalse(app.link_button)
+        self.assertEqual(app.link_button[0].url, "https://www.tradingview.com/symbols/NASDAQ-AMD/")
+
+    def test_short_symbol_search_requires_a_button_and_only_matches_the_ticker(self):
+        app = self.app().run()
+        for ticker in ("v", " KO ", "??"):
+            with self.subTest(ticker=ticker):
+                self.find(app, ticker)
+                self.assertFalse(app.radio)
+                app.button(key="search_exact_symbol").click().run()
+                expected = [item.label for item in CATALOG if item.symbol == ticker.strip().upper()]
+                if expected:
+                    self.assertEqual(app.radio[0].options, expected)
+                else:
+                    self.assertFalse(app.radio)
+                    self.assertTrue(app.info)
+        self.find(app, "WEB")
+        self.assertTrue(app.radio)
 
     def test_more_results_and_new_query_selection(self):
         app = self.app().run()
@@ -126,7 +148,7 @@ class PublicCatalogTests(unittest.TestCase):
         self.assertEqual(app.link_button[0].url, exchange_url)
         app.button(key="back_to_search").click().run()
         self.assertFalse(app.get("iframe"))
-        for query, listing in (("WEBN", search("WEBN")[1]), ("WEBQ", search("WEBQ")[0]), ("AMD", search("AMD")[0])):
+        for query, listing in (("WEBN", search("WEBN")[1]), ("IVV", search("IVV")[0])):
             self.find(app, query)
             self.open_profile(app, listing)
             self.assertFalse(any(button.key in {"load_chart", "load_technicals"} for button in app.button))
@@ -134,6 +156,16 @@ class PublicCatalogTests(unittest.TestCase):
         app.button(key=f"recent:{WEBN.listing_id}").click().run()
         self.assertFalse(app.get("iframe"))
         self.assertEqual(app.link_button[0].url, exchange_url)
+
+    def test_market_mapping_and_verified_exceptions(self):
+        self.assertEqual(automatic_tradingview_symbol(Instrument("TSLA", "Tesla", "Nasdaq")), "NASDAQ:TSLA")
+        self.assertEqual(automatic_tradingview_symbol(Instrument("KO", "Coca-Cola", "NYSE")), "NYSE:KO")
+        self.assertEqual(tradingview_symbol(Instrument("BRK-B", "Berkshire", "NYSE")), "NYSE:BRK.B")
+        self.assertEqual(tradingview_symbol(search("WEBQ")[0]), "XETR:WEBQ")
+        for listing in (Instrument("TSLA", "Tesla", "OTC"), Instrument("BRK-B", "Berkshire", "Nasdaq"),
+                        Instrument("NYSE:KO", "Invalid", "NYSE"), Instrument("WEBN", "Amundi", "Xetra", currency="USD"),
+                        search("WEBN")[1]):
+            self.assertIsNone(tradingview_symbol(listing))
 
     def widget_settings(self, frame, widget):
         prefix, encoded = frame.proto.src.split(",", 1)
@@ -152,7 +184,8 @@ class PublicCatalogTests(unittest.TestCase):
         app.run()
         for query, expected, exchange in (("WEBN.DE", "XETR:WEBN", "Xetra"),
                                            ("MSFT", "NASDAQ:MSFT", "Nasdaq"),
-                                           ("AAPL", "NASDAQ:AAPL", "Nasdaq")):
+                                           ("AAPL", "NASDAQ:AAPL", "Nasdaq"),
+                                           ("TSLA", "NASDAQ:TSLA", "Nasdaq")):
             with self.subTest(symbol=expected):
                 listing = next(item for item in search(query) if item.exchange == exchange)
                 self.find(app, query)
