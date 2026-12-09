@@ -27,7 +27,7 @@ def read_csv(file):
         raise ValueError("CSV vajag kolonnas Date un Close.")
     return clean_close(df.set_index("Date")["Close"])
 
-def market_history(symbol=SYMBOL, expected_currency="EUR"):
+def market_history(symbol=SYMBOL, expected_currency="EUR", *, expected_exchanges=()):
     import yfinance as yf
     ticker = yf.Ticker(symbol)
     frame = ticker.history(period="1y", interval="1d", auto_adjust=False, timeout=9, raise_errors=True)
@@ -36,6 +36,8 @@ def market_history(symbol=SYMBOL, expected_currency="EUR"):
     if (metadata.get("symbol") != symbol or not currency
             or (expected_currency and currency != expected_currency)):
         raise ValueError("Avots neatgrieza gaidīto simbolu vai valūtu.")
+    if expected_exchanges and metadata.get("exchangeName") not in expected_exchanges:
+        raise ValueError("Avots neatgrieza gaidīto biržu.")
     if "Close" not in frame:
         raise ValueError("Avots neatgrieza slēgšanas cenas.")
     close = clean_close(frame["Close"])
@@ -70,6 +72,7 @@ def technical(close):
     rules = []
     score = None
     if len(close) >= 200:
+        assert rsi is not None and change is not None
         rules = [
             ("Slēgšana pret SMA 50", last["Slēgšana"], last["SMA 50"]),
             ("Slēgšana pret SMA 200", last["Slēgšana"], last["SMA 200"]),

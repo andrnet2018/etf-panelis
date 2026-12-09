@@ -3,17 +3,23 @@ from os import getenv
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 import streamlit as st
-from instruments import WEBN, MSFT, search
+from instruments import MIN_QUERY_LENGTH, YAHOO_EXCHANGES, search
 from demo import demo_history
 from webn import ISIN, market_history, read_csv, technical
 
 DEMO = getenv("ETF_DATA_MODE") != "live"
+SEARCH_PAGE_SIZE = 5
 
 st.set_page_config(page_title="Akciju un ETF panelis", layout="centered")
-for key, default in {"instrument": None, "snapshot": None, "results": [], "refresh": False}.items():
+for key, default in {
+    "instrument": None, "snapshot": None, "refresh": False,
+    "recent_instruments": [], "search_limit": SEARCH_PAGE_SIZE,
+}.items():
     st.session_state.setdefault(key, default)
 
 def open_instrument(item):
+    other_recent = [recent for recent in st.session_state.recent_instruments if recent.listing_id != item.listing_id]
+    st.session_state.recent_instruments = [item, *other_recent[:3]]
     st.session_state.instrument = item
     st.session_state.snapshot = None
     st.session_state.refresh = True
@@ -21,69 +27,77 @@ def open_instrument(item):
     st.session_state.pop("upload", None)
     st.rerun()
 
+def reset_search_limit():
+    st.session_state.search_limit = SEARCH_PAGE_SIZE
+
+def show_more_results():
+    st.session_state.search_limit += SEARCH_PAGE_SIZE
+
 def lv(num, suffix=""):
     return "—" if num is None else f"{num:.2f}".replace(".", ",") + suffix
 
-st.caption("MĀCĪBU PROTOTIPS  ·  AKCIJAS UN ETF")
-if DEMO:
-    st.info("Demonstrācijas režīms. WEBN un MSFT cenas ir sintētiskas, nevis tirgus dati.")
 item = st.session_state.instrument
 if item is None:
-    st.title("Atrodi akciju vai ETF")
-    st.write("Ievadi nosaukumu vai biržas simbolu un izvēlies, ko analizēt.")
-    with st.form("search"):
-        query = st.text_input("Nosaukums vai biržas simbols", placeholder="Piemēram, WEBN, Amundi vai Microsoft", max_chars=90)
-        submit = st.form_submit_button("Meklēt", type="primary")
-    if submit:
-        st.session_state.results = []
-        st.session_state.pop("result", None)
-        if not query.strip():
-            st.warning("Ievadi nosaukumu vai biržas simbolu.")
+    st.title("Akciju un ETF panelis")
+    st.write("Meklē pēc nosaukuma vai biržas simbola.")
+    query = st.text_input(
+        "Nosaukums vai biržas simbols", placeholder="Piemēram, WEBN, Amundi vai Microsoft",
+        max_chars=90, type="search", live="350ms", key="instrument_query", on_change=reset_search_limit,
+    ).strip()
+    if len(query) >= MIN_QUERY_LENGTH:
+        matches = search(query)
+        if matches:
+            st.subheader("Meklēšanas rezultāti")
+            for match in matches[:st.session_state.search_limit]:
+                if st.button(match.label, key=f"match:{match.listing_id}", type="tertiary"):
+                    open_instrument(match)
+            if len(matches) > st.session_state.search_limit:
+                st.button("Rādīt nākamos rezultātus", key="more_results", on_click=show_more_results)
         else:
-            try:
-                with st.spinner("Meklē instrumentus…"):
-                    st.session_state.results = search(query.strip(), offline=DEMO)
-                if not st.session_state.results:
-                    st.info("Nekas nav atrasts. Pamēģini precīzu biržas simbolu vai īsāku nosaukumu.")
-            except Exception:
-                st.error("Datu avota meklēšana šobrīd nav pieejama. Izmēģini kādu no piemēriem zemāk.")
-    if st.session_state.results:
-        selected = st.radio("Meklēšanas rezultāti", st.session_state.results, format_func=lambda i: i.label, key="result")
-        if st.button("Atvērt analīzi", type="primary"):
-            open_instrument(selected)
-    st.caption("Ātrie piemēri")
-    a, b = st.columns(2)
-    if a.button("WEBN · Pasaules akciju ETF", width="stretch"):
-        open_instrument(WEBN)
-    if b.button("MSFT · Microsoft", width="stretch"):
-        open_instrument(MSFT)
+            st.info("Nekas nav atrasts. Pamēģini precīzu biržas simbolu vai īsāku nosaukumu.")
+    st.subheader("Nesen skatītie")
+    if not st.session_state.recent_instruments:
+        st.caption("Vēl nav skatītu instrumentu")
+    for recent in st.session_state.recent_instruments:
+        if st.button(recent.label, key=f"recent:{recent.listing_id}", type="tertiary"):
+            open_instrument(recent)
     st.stop()
 
+st.caption("MĀCĪBU PROTOTIPS  ·  AKCIJAS UN ETF")
 if st.button("← Meklēt citu instrumentu"):
     st.session_state.instrument = None
     st.session_state.snapshot = None
-    st.session_state.results = []
     st.rerun()
 
 st.title(item.symbol)
 st.markdown(f"**{item.name}**")
-st.caption(f"{'ETF' if item.kind == 'ETF' else 'Akcija'} · {item.exchange}" + (f" · {item.currency}" if item.currency else ""))
-source = "Demonstrācijas dati" if DEMO else st.radio("Datu avots", ("Yahoo Finance", "CSV fails"), horizontal=True, key="source") if item.currency else "Yahoo Finance"
+kind = {"ETF": "ETF", "EQUITY": "Akcija"}.get(item.kind)
+st.caption(" · ".join(part for part in (kind, item.exchange, item.currency) if part))
+if DEMO:
+    source = "Sintētiski dati — nav tirgus cenas" if item.demo else None
+elif item.yahoo_symbol and item.currency:
+    source = st.radio("Datu avots", ("Yahoo Finance", "CSV fails"), horizontal=True, key="source")
+elif item.yahoo_symbol:
+    source = "Yahoo Finance"
+else:
+    source = "CSV fails" if item.currency else None
 upload = st.file_uploader(f"{item.symbol} dienas slēgumi {item.currency} (Date,Close)", type="csv", key="upload") if source == "CSV fails" else None
-if st.button("Atjaunot", type="primary") or st.session_state.refresh:
+if source and (st.button("Atjaunot", type="primary") or st.session_state.refresh):
     st.session_state.refresh = False
     updated = False
     try:
         with st.spinner("Ielādē datus…"):
             if DEMO:
-                close, currency = demo_history(item.symbol), item.currency
+                close, currency = demo_history(item.yahoo_symbol), item.currency
             elif source == "CSV fails":
                 if upload is None:
                     raise ValueError("Vispirms pievieno CSV failu.")
                 close, currency = read_csv(upload), item.currency
             else:
-                close, currency = market_history(item.symbol, item.currency)
-            st.session_state.snapshot = (item.symbol, close, currency, source, datetime.now(timezone.utc))
+                close, currency = market_history(
+                    item.yahoo_symbol, item.currency, expected_exchanges=YAHOO_EXCHANGES[item.exchange],
+                )
+            st.session_state.snapshot = (item.listing_id, close, currency, source, datetime.now(timezone.utc))
             updated = True
     except ValueError as exc:
         st.error(f"Neizdevās atjaunot datus. {str(exc)[:155]}")
@@ -93,7 +107,7 @@ if st.button("Atjaunot", type="primary") or st.session_state.refresh:
         st.caption("Zemāk paliek iepriekš ielādētais rezultāts.")
 
 snapshot = st.session_state.snapshot
-if snapshot and snapshot[0] != item.symbol:
+if snapshot and snapshot[0] != item.listing_id:
     snapshot = None
 if snapshot:
     _, close, currency, actual_source, loaded = snapshot
@@ -120,7 +134,7 @@ with graph:
         if not DEMO:
             st.caption("Dienas dati, nevis reāllaika kotējums." if actual_source == "Yahoo Finance" else "CSV faila birža un valūta nav automātiski pārbaudīta.")
     else:
-        st.info("Cenu datu nav. Nospied Atjaunot, lai mēģinātu vēlreiz.")
+        st.info("Cenu dati nav pieejami")
 with signal:
     st.subheader("Tehniskais signāls")
     if not snapshot or score is None:
@@ -136,7 +150,7 @@ with signal:
             st.caption("RSI atrodas ārpus 30–70 diapazona. Tas pats par sevi nav darījuma signāls.")
 with profile:
     st.subheader(item.name)
-    if item == WEBN:
+    if item.isin == ISIN:
         st.markdown(
             f"ISIN: **{ISIN}**. Akumulējošs pasaules akciju ETF. Pārvaldības un citas pastāvīgās izmaksas: **0,07 % gadā**. "
             "Indekss: Solactive GBS Global Markets Large & Mid Cap USD Index. "
@@ -144,4 +158,5 @@ with profile:
             "(https://www.amundietf.de/pdfDocuments/monthly-factsheet/IE0003XJA0J9/DEU/DEU/RETAIL/ETF/20260930#page=4)")
     else:
         st.write("Šajā versijā pieejami cenu dati un tehniskie rādītāji. Detalizēta fundamentālā analīze vēl nav pievienota.")
-    st.markdown(f"[Skatīt kotējuma lapu](https://finance.yahoo.com/quote/{quote(item.symbol, safe='')}/)")
+    if item.yahoo_symbol:
+        st.markdown(f"[Skatīt kotējuma lapu](https://finance.yahoo.com/quote/{quote(item.yahoo_symbol, safe='')}/)")

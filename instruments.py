@@ -1,56 +1,68 @@
-"""Small offline starter list plus explicit Yahoo Finance search."""
+"""Local catalogue and ranked lookup of individual exchange listings."""
 from dataclasses import dataclass
-import re
+import json
+from pathlib import Path
 import unicodedata
+
+MIN_QUERY_LENGTH = 3
+
+YAHOO_EXCHANGES = {
+    "Nasdaq": ("NMS", "NGM", "NCM"),
+    "NYSE": ("NYQ",),
+    "NYSE Arca": ("PCX",),
+    "Xetra": ("GER",),
+}
+
 
 @dataclass(frozen=True)
 class Instrument:
     symbol: str
     name: str
     exchange: str
-    kind: str
+    kind: str | None = None
     currency: str | None = None
+    yahoo_symbol: str | None = None
+    isin: str | None = None
+    demo: bool = False
+
+    @property
+    def listing_id(self):
+        return f"{self.exchange}:{self.symbol}:{self.currency or ''}"
 
     @property
     def label(self):
-        kind = "ETF" if self.kind == "ETF" else "Akcija"
-        currency = f" / {self.currency}" if self.currency else ""
-        return f"{self.name} · {self.symbol} · {kind} · {self.exchange}{currency}"
+        currency = f" · {self.currency}" if self.currency else ""
+        return f"{self.name} ({self.symbol}) · {self.exchange}{currency}"
 
-WEBN = Instrument("WEBN.DE", "Amundi Prime All Country World UCITS ETF Acc", "Xetra", "ETF", "EUR")
-MSFT = Instrument("MSFT", "Microsoft Corporation", "Nasdaq", "EQUITY", "USD")
-STARTERS = (WEBN, MSFT)
+
+CATALOG_PATH = Path(__file__).with_name("catalog-2026-12-09.json")
+CATALOG = tuple(Instrument(**row) for row in json.loads(CATALOG_PATH.read_text(encoding="utf-8"))["listings"])
+WEBN = next(item for item in CATALOG if item.yahoo_symbol == "WEBN.DE")
+MSFT = next(item for item in CATALOG if item.yahoo_symbol == "MSFT")
+
 
 def normalized(value):
-    return " ".join(re.sub(r"[^a-z0-9. ]", "", unicodedata.normalize("NFKD", value.casefold())).split())
+    folded = unicodedata.normalize("NFKD", value.casefold())
+    return " ".join("".join(char for char in folded if not unicodedata.combining(char)).split())
 
-def search(query, *, offline=False):
-    key = normalized(query)
-    if not key:
+
+def search(query):
+    if len(query.strip()) < MIN_QUERY_LENGTH:
         return []
-    matches = {i.symbol: i for i in STARTERS if key == i.symbol.lower() or all(t in normalized(i.name + " " + i.symbol) + (" ie0003xja0j9" if i == WEBN else "") for t in key.split())}
-    if offline:
-        return list(matches.values())
-    import yfinance as yf
-    # Keep exact WEBN queries usable even if search is unavailable and prefer the EUR listing.
-    if key in {"webn", "webn.de", "ie0003xja0j9"} or any(key == i.symbol.lower() for i in matches.values()):
-        return list(matches.values())
-    try:
-        quotes = yf.Search(query, max_results=10, news_count=0, lists_count=0,
-                           include_cb=False, recommended=0, timeout=7).quotes
-    except Exception:
-        if matches:
-            return list(matches.values())
-        raise
-    for quote in quotes:
-        if quote.get("quoteType") not in {"ETF", "EQUITY"}:
-            continue
-        symbol = str(quote.get("symbol", "")).upper()
-        if not re.fullmatch(r"[A-Z0-9][A-Z0-9.=-]{0,29}", symbol):
-            continue
-        known = next((i for i in STARTERS if i.symbol == symbol), None)
-        item = known or Instrument(symbol, quote.get("longname") or quote.get("shortname") or symbol,
-                              quote.get("exchDisp") or quote.get("exchange") or "Birža nav norādīta",
-                              quote["quoteType"])
-        matches.setdefault(symbol, item)
-    return list(matches.values())
+
+    key = normalized(query)
+    words = key.split()
+    if not words:
+        return []
+
+    exact, prefixes, names = [], [], []
+    for item in CATALOG:
+        symbol = normalized(item.symbol)
+        yahoo_symbol = normalized(item.yahoo_symbol or "")
+        if key in (symbol, yahoo_symbol, (item.isin or "").casefold()):
+            exact.append(item)
+        elif symbol.startswith(key) or yahoo_symbol.startswith(key):
+            prefixes.append(item)
+        elif all(word in normalized(item.name) for word in words):
+            names.append(item)
+    return exact + prefixes + names
